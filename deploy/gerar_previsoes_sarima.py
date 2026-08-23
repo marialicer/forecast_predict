@@ -7,7 +7,7 @@ def gerar_previsoes_modelo():
 
     N_DIAS_PREVISAO = 14
 
-    modelo = joblib.load("C:/Users/alice/OneDrive/Documentos/forecast_predict/deploy/modelo_treinado_sarima.pk")
+    modelo = joblib.load("C:/Users/alice/OneDrive/Documentos/forecast_predict/modelo_treinado_sarima.pk")
 
     print("Gerando previsões...")
 

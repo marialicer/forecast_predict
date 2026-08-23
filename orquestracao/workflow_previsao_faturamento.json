@@ -1,0 +1,116 @@
+{
+  "name": "previsão faturamento (email automático)",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "deff9494-dfc8-46ce-a223-31fe2652bfaa",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "url": "https://forecast-predict.onrender.com/prever",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "9f36bded-84b0-4bc5-b090-7f0376caa1b5",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const previsoes = $json.previsoes;\n\nif (!previsoes || previsoes.length === 0) {\n  throw new Error('Nenhuma previsão recebida da API.');\n}\n\n// ===============================\n// FUNÇÕES\n// ===============================\n\nconst moeda = (valor) =>\n  Number(valor).toLocaleString('pt-BR', {\n    style: 'currency',\n    currency: 'BRL'\n  });\n\nconst numero = (valor) =>\n  Number(valor).toLocaleString('pt-BR', {\n    minimumFractionDigits: 2,\n    maximumFractionDigits: 2\n  });\n\nconst dataBR = (data) =>\n  new Date(data + 'T00:00:00').toLocaleDateString('pt-BR');\n\nconst dataExtenso = (data) =>\n  new Date(data + 'T00:00:00').toLocaleDateString('pt-BR', {\n    day: '2-digit',\n    month: 'long',\n    year: 'numeric'\n  });\n\n// ===============================\n// MÉTRICAS\n// ===============================\n\nconst valores = previsoes.map(p => Number(p.faturamento_previsto));\n\nconst totalPrevisto = valores.reduce((a, b) => a + b, 0);\n\nconst mediaPrevista = totalPrevisto / valores.length;\n\nconst maior = previsoes.reduce((a, b) =>\n  Number(b.faturamento_previsto) > Number(a.faturamento_previsto) ? b : a\n);\n\nconst menor = previsoes.reduce((a, b) =>\n  Number(b.faturamento_previsto) < Number(a.faturamento_previsto) ? b : a\n);\n\n// Primeiro e último período\nconst primeiraMetade = valores.slice(\n  0,\n  Math.floor(valores.length / 2)\n);\n\nconst segundaMetade = valores.slice(\n  Math.floor(valores.length / 2)\n);\n\nconst mediaPrimeira =\n  primeiraMetade.reduce((a, b) => a + b, 0) /\n  primeiraMetade.length;\n\nconst mediaSegunda =\n  segundaMetade.reduce((a, b) => a + b, 0) /\n  segundaMetade.length;\n\nconst variacaoTendencia =\n  ((mediaSegunda - mediaPrimeira) / mediaPrimeira) * 100;\n\n// ===============================\n// INSIGHTS\n// ===============================\n\nlet tendenciaTexto = '';\nlet tendenciaCor = '';\n\nif (variacaoTendencia > 5) {\n  tendenciaTexto = 'tendência de alta';\n  tendenciaCor = '#16803c';\n} else if (variacaoTendencia < -5) {\n  tendenciaTexto = 'tendência de queda';\n  tendenciaCor = '#c0392b';\n} else {\n  tendenciaTexto = 'tendência de estabilidade';\n  tendenciaCor = '#b7791f';\n}\n\n// Dias acima da média\nconst diasAcimaMedia = previsoes.filter(\n  p => Number(p.faturamento_previsto) > mediaPrevista\n).length;\n\n// ===============================\n// INSIGHTS PRESCRITIVOS\n// ===============================\n\nlet recomendacoes = [];\n\nif (maior) {\n  recomendacoes.push(`\n    <li>\n      <strong>Priorizar os dias de maior potencial:</strong>\n      ${dataBR(maior.data)} apresenta a maior previsão de faturamento,\n      estimada em ${moeda(maior.faturamento_previsto)}.\n      Considere concentrar ações comerciais, campanhas e disponibilidade\n      operacional nessa janela.\n    </li>\n  `);\n}\n\nif (menor) {\n  recomendacoes.push(`\n    <li>\n      <strong>Monitorar os dias de menor faturamento:</strong>\n      ${dataBR(menor.data)} apresenta a menor previsão,\n      de ${moeda(menor.faturamento_previsto)}.\n      É uma oportunidade para avaliar ações promocionais ou estratégias\n      para estimular a demanda.\n    </li>\n  `);\n}\n\nif (variacaoTendencia > 5) {\n  recomendacoes.push(`\n    <li>\n      <strong>Aproveitar a tendência de alta:</strong>\n      o faturamento médio projetado para a segunda metade do período\n      está ${numero(variacaoTendencia)}% acima da primeira metade.\n      Prepare estoque, equipe e capacidade operacional para capturar\n      o aumento esperado.\n    </li>\n  `);\n}\n\nif (variacaoTendencia < -5) {\n  recomendacoes.push(`\n    <li>\n      <strong>Antecipar ações diante da queda:</strong>\n      o faturamento médio projetado para a segunda metade do período\n      está ${numero(Math.abs(variacaoTendencia))}% abaixo da primeira metade.\n      Avalie campanhas comerciais e medidas de redução de custos.\n    </li>\n  `);\n}\n\nrecomendacoes.push(`\n  <li>\n    <strong>Acompanhar a incerteza das previsões:</strong>\n    os intervalos de confiança ficam mais amplos conforme o horizonte\n    aumenta. Recomenda-se utilizar as previsões de curto prazo como\n    referência principal para decisões operacionais.\n  </li>\n`);\n\n// ===============================\n// TABELA\n// ===============================\n\nconst linhas = previsoes.map((p, index) => {\n\n  const destaqueMaior =\n    p.data === maior.data;\n\n  const destaqueMenor =\n    p.data === menor.data;\n\n  let fundo = '#ffffff';\n\n  if (destaqueMaior) fundo = '#f0fdf4';\n  if (destaqueMenor) fundo = '#fff7ed';\n\n  return `\n    <tr style=\"background:${fundo};\">\n\n      <td style=\"\n        padding:14px 12px;\n        border-bottom:1px solid #eeeeee;\n        font-weight:600;\n        color:#333333;\n      \">\n        ${dataBR(p.data)}\n      </td>\n\n      <td style=\"\n        padding:14px 12px;\n        border-bottom:1px solid #eeeeee;\n        text-align:right;\n        font-weight:700;\n        color:#111827;\n      \">\n        ${moeda(p.faturamento_previsto)}\n      </td>\n\n      <td style=\"\n        padding:14px 12px;\n        border-bottom:1px solid #eeeeee;\n        text-align:right;\n        color:#6b7280;\n      \">\n        ${moeda(p.limite_inferior)}\n      </td>\n\n      <td style=\"\n        padding:14px 12px;\n        border-bottom:1px solid #eeeeee;\n        text-align:right;\n        color:#6b7280;\n      \">\n        ${moeda(p.limite_superior)}\n      </td>\n\n    </tr>\n  `;\n}).join('');\n\n// ===============================\n// HTML DO E-MAIL\n// ===============================\n\nconst dataInicial = dataExtenso(previsoes[0].data);\nconst dataFinal = dataExtenso(previsoes[previsoes.length - 1].data);\n\nconst html = `\n<!DOCTYPE html>\n\n<html>\n\n<head>\n\n<meta charset=\"UTF-8\">\n\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\n</head>\n\n<body style=\"\n  margin:0;\n  padding:0;\n  background:#f3f4f6;\n  font-family:Arial,Helvetica,sans-serif;\n  color:#1f2937;\n\">\n\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n\n<tr>\n\n<td align=\"center\" style=\"padding:35px 15px;\">\n\n<table\n  width=\"680\"\n  cellpadding=\"0\"\n  cellspacing=\"0\"\n  border=\"0\"\n  style=\"\n    max-width:680px;\n    width:100%;\n    background:#ffffff;\n    border-radius:16px;\n    overflow:hidden;\n    box-shadow:0 4px 18px rgba(0,0,0,0.08);\n  \"\n>\n\n<!-- ================= HEADER ================= -->\n\n<tr>\n\n<td style=\"\n  padding:32px;\n  background:#111827;\n  color:white;\n\">\n\n<div style=\"\n  font-size:13px;\n  letter-spacing:1px;\n  text-transform:uppercase;\n  opacity:.7;\n\">\n  Forecast Intelligence\n</div>\n\n<h1 style=\"\n  margin:10px 0 8px;\n  font-size:28px;\n  line-height:1.2;\n\">\n  Previsão de Faturamento\n</h1>\n\n<p style=\"\n  margin:0;\n  font-size:14px;\n  color:#d1d5db;\n\">\n  Projeção para ${dataBR(previsoes[0].data)}\n  até ${dataBR(previsoes[previsoes.length - 1].data)}\n</p>\n\n</td>\n\n</tr>\n\n<!-- ================= RESUMO ================= -->\n\n<tr>\n\n<td style=\"padding:30px 30px 10px;\">\n\n<h2 style=\"\n  margin:0 0 6px;\n  font-size:20px;\n\">\n  Visão executiva\n</h2>\n\n<p style=\"\n  margin:0;\n  color:#6b7280;\n  font-size:14px;\n\">\n  Principais indicadores para os próximos ${previsoes.length} dias.\n</p>\n\n</td>\n\n</tr>\n\n<tr>\n\n<td style=\"padding:15px 30px 10px;\">\n\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"10\">\n\n<tr>\n\n<td width=\"33%\" style=\"\n  background:#f9fafb;\n  border-radius:12px;\n  padding:18px;\n\">\n\n<div style=\"\n  font-size:12px;\n  color:#6b7280;\n\">\n  FATURAMENTO TOTAL\n</div>\n\n<div style=\"\n  font-size:20px;\n  font-weight:bold;\n  margin-top:7px;\n\">\n  ${moeda(totalPrevisto)}\n</div>\n\n</td>\n\n<td width=\"33%\" style=\"\n  background:#f9fafb;\n  border-radius:12px;\n  padding:18px;\n\">\n\n<div style=\"\n  font-size:12px;\n  color:#6b7280;\n\">\n  MÉDIA DIÁRIA\n</div>\n\n<div style=\"\n  font-size:20px;\n  font-weight:bold;\n  margin-top:7px;\n\">\n  ${moeda(mediaPrevista)}\n</div>\n\n</td>\n\n<td width=\"33%\" style=\"\n  background:#f9fafb;\n  border-radius:12px;\n  padding:18px;\n\">\n\n<div style=\"\n  font-size:12px;\n  color:#6b7280;\n\">\n  TENDÊNCIA\n</div>\n\n<div style=\"\n  font-size:18px;\n  font-weight:bold;\n  margin-top:7px;\n  color:${tendenciaCor};\n\">\n  ${tendenciaTexto}\n</div>\n\n</td>\n\n</tr>\n\n</table>\n\n</td>\n\n</tr>\n\n<!-- ================= DESTAQUES ================= -->\n\n<tr>\n\n<td style=\"padding:20px 30px;\">\n\n<h2 style=\"\n  font-size:18px;\n  margin:0 0 15px;\n\">\n  Destaques da previsão\n</h2>\n\n<div style=\"\n  border-left:4px solid #16803c;\n  background:#f0fdf4;\n  padding:15px;\n  border-radius:8px;\n  margin-bottom:10px;\n\">\n\n<strong>Maior potencial</strong>\n\n<div style=\"\n  margin-top:5px;\n  font-size:14px;\n\">\n  ${dataBR(maior.data)} —\n  <strong>${moeda(maior.faturamento_previsto)}</strong>\n</div>\n\n</div>\n\n<div style=\"\n  border-left:4px solid #d97706;\n  background:#fff7ed;\n  padding:15px;\n  border-radius:8px;\n\">\n\n<strong>Menor potencial</strong>\n\n<div style=\"\n  margin-top:5px;\n  font-size:14px;\n\">\n  ${dataBR(menor.data)} —\n  <strong>${moeda(menor.faturamento_previsto)}</strong>\n</div>\n\n</div>\n\n</td>\n\n</tr>\n\n<!-- ================= RECOMENDAÇÕES ================= -->\n\n<tr>\n\n<td style=\"padding:10px 30px 25px;\">\n\n<div style=\"\n  background:#f8fafc;\n  border-radius:12px;\n  padding:22px;\n\">\n\n<h2 style=\"\n  margin:0 0 15px;\n  font-size:18px;\n\">\n  Recomendações\n</h2>\n\n<ul style=\"\n  margin:0;\n  padding-left:20px;\n  color:#374151;\n  font-size:14px;\n  line-height:1.7;\n\">\n\n${recomendacoes.join('')}\n\n</ul>\n\n</div>\n\n</td>\n\n</tr>\n\n<!-- ================= TABELA ================= -->\n\n<tr>\n\n<td style=\"padding:10px 30px 30px;\">\n\n<h2 style=\"\n  margin:0 0 5px;\n  font-size:18px;\n\">\n  Previsões diárias\n</h2>\n\n<p style=\"\n  margin:0 0 18px;\n  color:#6b7280;\n  font-size:13px;\n\">\n  Valores previstos e respectivos intervalos de confiança.\n</p>\n\n<table\n  width=\"100%\"\n  cellpadding=\"0\"\n  cellspacing=\"0\"\n  style=\"border-collapse:collapse;\"\n>\n\n<thead>\n\n<tr style=\"background:#f3f4f6;\">\n\n<th style=\"\n  padding:12px;\n  text-align:left;\n  font-size:12px;\n  color:#6b7280;\n\">\n  DATA\n</th>\n\n<th style=\"\n  padding:12px;\n  text-align:right;\n  font-size:12px;\n  color:#6b7280;\n\">\n  PREVISÃO\n</th>\n\n<th style=\"\n  padding:12px;\n  text-align:right;\n  font-size:12px;\n  color:#6b7280;\n\">\n  LIMITE INFERIOR\n</th>\n\n<th style=\"\n  padding:12px;\n  text-align:right;\n  font-size:12px;\n  color:#6b7280;\n\">\n  LIMITE SUPERIOR\n</th>\n\n</tr>\n\n</thead>\n\n<tbody>\n\n${linhas}\n\n</tbody>\n\n</table>\n\n</td>\n\n</tr>\n\n<!-- ================= FOOTER ================= -->\n\n<tr>\n\n<td style=\"\n  padding:20px 30px;\n  background:#f9fafb;\n  border-top:1px solid #eeeeee;\n\">\n\n<p style=\"\n  margin:0;\n  font-size:11px;\n  line-height:1.6;\n  color:#9ca3af;\n\">\n\nRelatório gerado automaticamente a partir do modelo\nSARIMA de previsão de faturamento.\n\nAs previsões são estimativas estatísticas e devem ser utilizadas\ncomo apoio à tomada de decisão.\n\n</p>\n\n</td>\n\n</tr>\n\n</table>\n\n</td>\n\n</tr>\n\n</table>\n\n</body>\n\n</html>\n`;\n\nreturn [{\n  json: {\n    assunto: `Previsão de faturamento — ${dataBR(previsoes[0].data)} a ${dataBR(previsoes[previsoes.length - 1].data)}`,\n    html\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "543fc498-7b7a-4909-8078-2b1706e58a11",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "sendTo": "seuemail@exemplo.com",
+        "subject": "={{ $json.assunto }}",
+        "message": "={{ $json.html }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "e52f896d-916e-459f-ad51-d7813475bbfa",
+      "name": "Send a message",
+      "webhookId": "WEBHOOK_ID_ANONIMIZADO",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "CREDENTIAL_ID_ANONIMIZADO",
+          "name": "Conta de E-mail"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "9a17ec35-b773-494b-a650-f5ccacceea03",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "INSTANCE_ID_ANONIMIZADO"
+  },
+  "nodeGroups": [],
+  "id": "KpYLVl0DiMFDkuys",
+  "tags": []
+}
