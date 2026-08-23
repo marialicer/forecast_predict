@@ -44,7 +44,7 @@ def criacao_treinamento_modelo():
 
     resultado_sarima = modelo_sarima.fit(disp=False)
 
-    joblib.dump(resultado_sarima, 'modelo_treinado_sarima.pk')
+    joblib.dump(resultado_sarima,'C:/Users/alice/OneDrive/Documentos/forecast_predict/modelo_treinado_sarima.pk')
     print("Modelo Criado e Salvo com Sucesso")
 
 
